@@ -15,6 +15,8 @@ if [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ]; then
     echo '[start] Railway: volume persistente gravável obrigatório.' >&2
     exit 1
   fi
+  SECRET_KEY="${SECRET_KEY:-}"
+  ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
   if [ "${#SECRET_KEY}" -lt 32 ] || [ "$SECRET_KEY" = "mude-esta-chave-antes-de-colocar-online" ] || [ "${#ADMIN_PASSWORD}" -lt 12 ] || [ "$ADMIN_PASSWORD" = "MudeEssaSenha123!" ]; then
     echo '[start] Railway: configure segredos exclusivos antes de publicar.' >&2
     exit 1
