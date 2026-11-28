@@ -9,3 +9,18 @@ storage/*.db-*
 storage/exports/*
 build
 dist
+
+# Local Oracle deployment credentials and backups
+.env
+**/.env
+**/.env.*
+!**/.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+backups/
+**/backups/
+
+.git
