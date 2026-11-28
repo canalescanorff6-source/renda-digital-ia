@@ -6,6 +6,7 @@ from trading_pro import (BOTS, FEE_RATE, SLIPPAGE_RATE, DAILY_LOSS_LIMIT,
 from trading_small_capital import positive, fetch_constraints, small_order_budget
 from trading_intelligence import run_intelligence_report
 from trading_strategy_manager import plan_allocations
+from trading_adaptive import init_adaptive_tables, enforce_guard, adaptive_status, run_variant_report
 
 def init_forward_tables(db_conn):
     conn = db_conn()
@@ -37,6 +38,7 @@ def init_forward_tables(db_conn):
             PRIMARY KEY(user_id,candle)
         );
         """)
+        init_adaptive_tables(conn)
         conn.commit()
     finally:
         conn.close()
@@ -147,13 +149,14 @@ def execute_forward(db_conn,user_id,markets,rate,minimums,report=None,now=None):
                 conn.execute("UPDATE tp_forward_positions SET mark=? WHERE user_id=? AND symbol=?",(spot,user_id,p["symbol"]))
         equity=cash+sum(p["qty"]*prices[p["symbol"]] for p in positions)
         halted=halted or risk_hit(equity)
+        blocked_bots=enforce_guard(conn,user_id,now)
         note="Sem entrada: evidência ausente ou inválida"
         if not halted and report is not None:
             try:
                 if report["capital_brl"]!=w["initial_brl"]:
                     raise ValueError("Capital divergente")
                 plan=plan_allocations(report,markets,rate,minimums,now)
-                note="Plano avaliado; nenhuma entrada elegível"
+                note="Plano avaliado; nenhuma entrada elegível" + ("; robôs bloqueados: "+", ".join(sorted(blocked_bots)) if blocked_bots else "")
             except (ValueError,KeyError,TypeError,OverflowError):
                 plan=None
             if plan:
@@ -162,7 +165,7 @@ def execute_forward(db_conn,user_id,markets,rate,minimums,report=None,now=None):
                 used={p["symbol"] for p in positions} | exited_symbols
                 for item in plan["decisions"]:
                     s=item["symbol"]
-                    if item["status"]!="paper_candidate" or s in used:
+                    if item["status"]!="paper_candidate" or s in used or item["id"] in blocked_bots:
                         continue
                     stop=item["stop_distance_pct"]/100
                     # Re-size from actual shared equity/cash, never from a hypothetical empty wallet.
@@ -305,6 +308,23 @@ def register_forward_routes(app,login_required,protected_write,db_conn):
         except Exception:
             app.logger.exception("Forward paper cycle failed")
             return jsonify({"ok":False,"error":"Ciclo não concluído; consulte os registros."}),503
+
+    @app.route("/trading-pro/api/adaptive/status")
+    @login_required
+    def tp_adaptive_status():
+        return jsonify({"ok":True,"report":adaptive_status(db_conn,int(session["user_id"]))})
+
+    @app.route("/trading-pro/api/adaptive/research",methods=["POST"])
+    @protected_write
+    def tp_adaptive_research():
+        try:
+            payload=request.get_json(silent=True)
+            if not isinstance(payload,dict) or type(payload.get("capital_brl")) not in (int,float):
+                raise ValueError("Capital inválido")
+            return jsonify({"ok":True,"report":run_variant_report(payload["capital_brl"])})
+        except Exception:
+            app.logger.exception("Adaptive research failed")
+            return jsonify({"ok":False,"error":"Pesquisa não concluída; nenhum ajuste ativado."}),409
 
     @app.cli.command("trading-forward-tick")
     @click.option("--limit",default=3,type=click.IntRange(1,10))
