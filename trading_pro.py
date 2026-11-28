@@ -599,6 +599,23 @@ def register_trading_pro(app, login_required, db_conn):
             return jsonify({"ok": False, "error": "Dados indisponíveis ou parâmetros inválidos. Nenhuma ordem executada."}), 409
 
 
+    @app.route("/trading-pro/api/intelligence/run", methods=["POST"])
+    @protected_write
+    def trading_intelligence_run():
+        from trading_intelligence import run_intelligence_report
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                raise ValueError("Envie um objeto JSON")
+            capital = payload.get("capital_brl", 50)
+            if type(capital) not in (int, float):
+                raise ValueError("Capital inválido")
+            report = run_intelligence_report(capital)
+            return jsonify({"ok": True, "report": report})
+        except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, OverflowError):
+            return jsonify({"ok": False, "error": "Validação histórica indisponível. Nenhum resultado artificial gerado."}), 409
+
+
     from trading_scheduler import register_automation_routes
     register_automation_routes(app, login_required, protected_write, db_conn)
     from trading_observability import register_monitor_routes
