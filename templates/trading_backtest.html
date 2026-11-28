@@ -109,6 +109,15 @@
     <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Ativo</th><th>Operação</th><th>Preço</th><th>Taxa</th><th>Resultado USDT</th><th>Motivo</th></tr></thead><tbody id="fw-trades"></tbody></table></div>
     <p>Modo fictício; conversão BRL pela última taxa disponível. A habilitação não comprova que o agendador externo esteja executando.</p>
   </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Adaptive Strategy Engine PRO</h2>
+    <p>Monitoramento das últimas 20 saídas virtuais por robô. Bloqueios persistentes impedem novas entradas, sem impedir saídas. Variantes históricas não são ativadas automaticamente.</p>
+    <div class="bt-actions"><button class="bt-btn" id="adaptive-refresh">Consultar desempenho</button><button class="bt-btn" id="adaptive-research">Testar filtros históricos</button></div>
+    <p id="adaptive-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Saídas</th><th>P&amp;L USDT</th><th>Fator lucro</th><th>Perdas seguidas</th><th>Situação</th></tr></thead><tbody id="adaptive-monitor"></tbody></table></div>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Variante escolhida na primeira janela</th><th>Retorno final</th><th>Baseline final</th><th>Candidato à revisão?</th></tr></thead><tbody id="adaptive-results"></tbody></table></div>
+    <p id="adaptive-note"></p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -348,6 +357,44 @@
   get('fw-cycle').addEventListener('click',()=>forward('cycle',{}));
   get('fw-refresh').addEventListener('click',()=>forward('status'));
   forward('status');
+  function adaptiveRow(target,values){
+    const tr=document.createElement('tr');
+    for(const value of values){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}
+    get(target).append(tr);
+  }
+  async function adaptiveRefresh(){
+    try{
+      const response=await fetch('/trading-pro/api/adaptive/status',{credentials:'same-origin',cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error('Consulta indisponível');
+      get('adaptive-monitor').replaceChildren();
+      for(const r of data.report.strategies){
+        const label=r.latched_block?'Bloqueio persistente: '+r.latched_block.reason:r.status==='blocked'?'Bloqueio no próximo ciclo: '+r.reasons.join('; '):r.status==='insufficient_sample'?'Amostra insuficiente':'Monitoramento';
+        adaptiveRow('adaptive-monitor',[r.name,r.closed_trades,num(r.pnl_usdt,6),r.profit_factor===null?'—':num(r.profit_factor),r.loss_streak,label]);
+      }
+      write('adaptive-status','Desempenho consultado.');
+    }catch(e){write('adaptive-status','Não concluído: '+e.message);}
+  }
+  get('adaptive-refresh').addEventListener('click',adaptiveRefresh);
+  get('adaptive-research').addEventListener('click',async()=>{
+    const field=get('small-capital'),button=get('adaptive-research');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('adaptive-results').replaceChildren();write('adaptive-note','');
+    write('adaptive-status','Comparando filtros nos períodos cronológicos…');
+    try{
+      const response=await fetch('/trading-pro/api/adaptive/research',{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},body:JSON.stringify({capital_brl:Number(field.value)})});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Pesquisa indisponível');
+      for(const r of data.report.strategies){
+        adaptiveRow('adaptive-results',[r.name,r.selected_from_first_window||'Nenhuma',r.validation?signed(r.validation.return_pct):'—',signed(r.baseline_validation.return_pct),r.review_candidate?'Sim, apenas pesquisa':'Não']);
+      }
+      write('adaptive-status','Pesquisa concluída; nenhuma mudança ativada.');
+      write('adaptive-note',data.report.limitations);
+    }catch(e){write('adaptive-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
+  });
+  adaptiveRefresh();
   latest();
 })();
 </script>
