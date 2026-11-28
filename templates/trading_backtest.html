@@ -94,6 +94,21 @@
     <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Ativo</th><th>Regime</th><th>Sinal</th><th>Reserva USDT</th><th>Decisão</th></tr></thead><tbody id="manager-results"></tbody></table></div>
     <p id="manager-note"></p>
   </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Autonomous Paper Trading PRO</h2>
+    <p>Carteira virtual persistente e independente. O capital é definido apenas na criação. Pausar congela a simulação, inclusive stops. Cotações e stops são amostrados nos ciclos, não continuamente.</p>
+    <div class="bt-actions">
+      <button class="bt-btn" id="fw-start">Criar carteira virtual</button>
+      <button class="bt-btn" id="fw-enable">Habilitar ciclos</button>
+      <button class="bt-btn" id="fw-pause">Pausar</button>
+      <button class="bt-btn" id="fw-cycle">Executar ciclo agora</button>
+      <button class="bt-btn" id="fw-refresh">Atualizar painel</button>
+    </div>
+    <p id="fw-status" role="status" aria-live="polite"></p>
+    <p id="fw-summary"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Ativo</th><th>Operação</th><th>Preço</th><th>Taxa</th><th>Resultado USDT</th><th>Motivo</th></tr></thead><tbody id="fw-trades"></tbody></table></div>
+    <p>Modo fictício; conversão BRL pela última taxa disponível. A habilitação não comprova que o agendador externo esteja executando.</p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -295,6 +310,44 @@
     }catch(e){write('manager-status','Não concluído: '+e.message);}
     finally{button.disabled=false;}
   });
+  function renderForward(s){
+    const w=s.wallet;
+    get('fw-start').disabled=s.exists;
+    get('fw-enable').disabled=!s.exists||!!w.enabled||!!w.halted;
+    get('fw-pause').disabled=!s.exists||!w.enabled;
+    get('fw-cycle').disabled=!s.exists||!w.enabled||!!w.halted;
+    get('fw-trades').replaceChildren();
+    if(!s.exists){write('fw-summary','Nenhuma carteira virtual criada.');return;}
+    write('fw-summary','Capital inicial R$ '+num(w.initial_brl)+' · patrimônio '+num(s.equity_usdt,4)+' USDT · referência R$ '+num(s.equity_brl_reference)+' · P&L '+num(s.pnl_usdt,4)+' USDT · posições '+s.positions.length+' · '+(w.halted?'Bloqueado por risco':w.enabled?'Ciclos habilitados':'Pausado')+' · último ciclo '+(w.last_run||'não executado'));
+    for(const t of s.trades){
+      const tr=document.createElement('tr');
+      for(const value of [t.symbol,t.side,num(t.price,6),num(t.fee,6),num(t.pnl,6),t.reason]){
+        const td=document.createElement('td');td.textContent=String(value);tr.append(td);
+      }
+      get('fw-trades').append(tr);
+    }
+  }
+  let fwBusy=false;
+  async function forward(action,payload){
+    if(fwBusy)return;
+    fwBusy=true;
+    write('fw-status','Consultando carteira virtual…');
+    try{
+      const config=payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},body:JSON.stringify(payload)};
+      const response=await fetch('/trading-pro/api/forward/'+action,{credentials:'same-origin',cache:'no-store',...config});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      renderForward(data.state);
+      write('fw-status',data.result||'Carteira consultada.');
+    }catch(e){write('fw-status','Não concluído: '+e.message);}
+    finally{fwBusy=false;}
+  }
+  get('fw-start').addEventListener('click',()=>{const field=get('small-capital');if(field.reportValidity())forward('start',{capital_brl:Number(field.value)});});
+  get('fw-enable').addEventListener('click',()=>forward('settings',{enabled:true}));
+  get('fw-pause').addEventListener('click',()=>forward('settings',{enabled:false}));
+  get('fw-cycle').addEventListener('click',()=>forward('cycle',{}));
+  get('fw-refresh').addEventListener('click',()=>forward('status'));
+  forward('status');
   latest();
 })();
 </script>
