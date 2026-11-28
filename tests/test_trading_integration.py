@@ -60,6 +60,28 @@ class TradingIntegrationTests(unittest.TestCase):
         self.assertEqual(state(self.connect,1)["equity_usdt"],10)
         self.login(2)
         self.assertFalse(self.client.get("/trading-pro/api/forward/status").json["state"]["exists"])
+    def test_forward_cron_requires_explicit_configuration_and_secret(self):
+        url="/internal/trading-pro/forward-cron"
+        with patch.dict(os.environ,{"TRADING_FORWARD_CRON_ENABLED":"0","TRADING_FORWARD_CRON_SECRET":""}):
+            self.assertEqual(self.client.post(url).status_code,404)
+        token="test-only-"+"x"*32
+        with patch.dict(os.environ,{"TRADING_FORWARD_CRON_ENABLED":"1","TRADING_FORWARD_CRON_SECRET":token}):
+            with patch("trading_forward.run_forward_batch") as batch:
+                self.assertEqual(self.client.post(url).status_code,401)
+                batch.assert_not_called()
+                batch.return_value={"processed":0,"errors":0,"disabled_or_duplicate":0}
+                response=self.client.post(url,headers={"Authorization":"Bearer "+token})
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json["execution_mode"],"PAPER_ONLY")
+                batch.assert_called_once_with(self.connect,limit=1)
+    def test_forward_cron_no_opt_in_no_market_requests(self):
+        token="test-only-"+"x"*32
+        with patch.dict(os.environ,{"TRADING_FORWARD_CRON_ENABLED":"1","TRADING_FORWARD_CRON_SECRET":token}):
+            with patch("trading_forward.fetch_markets") as fetch:
+                response=self.client.post("/internal/trading-pro/forward-cron",headers={"Authorization":"Bearer "+token})
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json["job"]["processed"],0)
+                fetch.assert_not_called()
     def test_release_marker(self):
         from scripts.verify_trading_deployment import REQUIRED_VERSION
         result=self.client.get("/trading-pro/ping").json
