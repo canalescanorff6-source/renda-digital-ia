@@ -17,7 +17,7 @@ def init_forward_tables(db_conn):
             day_start REAL NOT NULL, day_utc TEXT NOT NULL,
             rate REAL NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
             halted INTEGER NOT NULL DEFAULT 0, last_candle INTEGER,
-            last_run TEXT, evidence_json TEXT
+            last_run TEXT, evidence_json TEXT, last_attempt TEXT
         );
         CREATE TABLE IF NOT EXISTS tp_forward_positions (
             user_id INTEGER NOT NULL, bot_id TEXT NOT NULL, symbol TEXT NOT NULL,
@@ -136,10 +136,12 @@ def execute_forward(db_conn,user_id,markets,rate,minimums,report=None,now=None):
             record(p["bot_id"],p["symbol"],"SELL",p["qty"],fill,fee,gross-fee-p["cost"],reason)
             conn.execute("DELETE FROM tp_forward_positions WHERE user_id=? AND symbol=?",(user_id,p["symbol"]))
             positions.remove(p)
+        exited_symbols=set()
         for p in positions[:]:
             spot=prices[p["symbol"]]
             signal,_=strategy_signal(p["bot_id"],markets[p["symbol"]]["bars"])
             if halted or spot<=p["stop"] or spot>=p["target"] or signal=="SELL":
+                exited_symbols.add(p["symbol"])
                 sell(p,"Limite de risco" if halted else "Stop" if spot<=p["stop"] else "Alvo" if spot>=p["target"] else "Sinal de saída")
             else:
                 conn.execute("UPDATE tp_forward_positions SET mark=? WHERE user_id=? AND symbol=?",(spot,user_id,p["symbol"]))
@@ -157,7 +159,7 @@ def execute_forward(db_conn,user_id,markets,rate,minimums,report=None,now=None):
             if plan:
                 conn.execute("UPDATE tp_forward_wallet SET evidence_json=? WHERE user_id=?",(json.dumps(report),user_id))
                 exposure=sum(p["qty"]*prices[p["symbol"]] for p in positions)
-                used={p["symbol"] for p in positions}
+                used={p["symbol"] for p in positions} | exited_symbols
                 for item in plan["decisions"]:
                     s=item["symbol"]
                     if item["status"]!="paper_candidate" or s in used:
@@ -224,3 +226,90 @@ def run_forward_cycle(db_conn,user_id):
     except Exception:
         rate,minimums,report=w["rate"],{},None
     return execute_forward(db_conn,user_id,markets,rate,minimums,report)
+
+
+def run_forward_batch(db_conn, limit=3):
+    """External scheduler entry point. Bounded fair batch, opt-in only."""
+    if not 1 <= limit <= 10:
+        raise ValueError("Limite inválido")
+    conn=db_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        users=[r["user_id"] for r in conn.execute(
+            "SELECT user_id FROM tp_forward_wallet WHERE enabled=1 AND halted=0 ORDER BY COALESCE(last_attempt,''),user_id LIMIT ?",(limit,))]
+        for uid in users:
+            conn.execute("UPDATE tp_forward_wallet SET last_attempt=? WHERE user_id=?",(stamp(),uid))
+        conn.commit()
+    finally:
+        conn.close()
+    result={"processed":0,"errors":0,"disabled_or_duplicate":0}
+    for uid in users:
+        try:
+            outcome=run_forward_cycle(db_conn,uid)
+            if outcome in ("disabled","duplicate"):
+                result["disabled_or_duplicate"]+=1
+            else:
+                result["processed"]+=1
+        except Exception:
+            result["errors"]+=1
+    return result
+
+
+def register_forward_routes(app,login_required,protected_write,db_conn):
+    import click
+    from flask import jsonify,request,session
+    init_forward_tables(db_conn)
+
+    @app.route("/trading-pro/api/forward/status")
+    @login_required
+    def tp_forward_status():
+        return jsonify({"ok":True,"state":state(db_conn,int(session["user_id"]))})
+
+    @app.route("/trading-pro/api/forward/start",methods=["POST"])
+    @protected_write
+    def tp_forward_start():
+        try:
+            payload=request.get_json(silent=True)
+            if not isinstance(payload,dict) or type(payload.get("capital_brl")) not in (int,float):
+                raise ValueError("Capital inválido")
+            capital=positive(payload["capital_brl"])
+            if capital>10000:
+                raise ValueError("Capital inválido")
+            rate,_=fetch_constraints()
+            uid=int(session["user_id"])
+            start_wallet(db_conn,uid,capital,rate)
+            return jsonify({"ok":True,"state":state(db_conn,uid)})
+        except Exception:
+            return jsonify({"ok":False,"error":"Não foi possível criar carteira virtual"}),409
+
+    @app.route("/trading-pro/api/forward/settings",methods=["POST"])
+    @protected_write
+    def tp_forward_settings():
+        try:
+            payload=request.get_json(silent=True)
+            if not isinstance(payload,dict):
+                raise ValueError("Formato inválido")
+            uid=int(session["user_id"])
+            set_enabled(db_conn,uid,payload.get("enabled"))
+            return jsonify({"ok":True,"state":state(db_conn,uid)})
+        except ValueError:
+            return jsonify({"ok":False,"error":"Carteira ausente, bloqueada ou parâmetro inválido"}),409
+
+    @app.route("/trading-pro/api/forward/cycle",methods=["POST"])
+    @protected_write
+    def tp_forward_cycle():
+        uid=int(session["user_id"])
+        try:
+            result=run_forward_cycle(db_conn,uid)
+            return jsonify({"ok":True,"result":result,"state":state(db_conn,uid)})
+        except Exception:
+            app.logger.exception("Forward paper cycle failed")
+            return jsonify({"ok":False,"error":"Ciclo não concluído; consulte os registros."}),503
+
+    @app.cli.command("trading-forward-tick")
+    @click.option("--limit",default=3,type=click.IntRange(1,10))
+    def tp_forward_tick(limit):
+        result=run_forward_batch(db_conn,limit)
+        click.echo(json.dumps(result))
+        if result["errors"]:
+            raise click.ClickException("Um ou mais ciclos simulados falharam")
