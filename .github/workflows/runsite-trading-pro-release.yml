@@ -96,13 +96,13 @@ jobs:
           set -euo pipefail
           "$HOME/.local/bin/runsite" service status "$DEPLOY_SERVICE"
           "$HOME/.local/bin/runsite" deploy "$DEPLOY_SERVICE"
-      - name: Confirmar que o domínio publicou Trading PRO 5.0 PAPER ONLY
+      - name: Confirmar que o domínio publicou Trading PRO 6.0 PAPER ONLY
         shell: bash
         run: |
           set -euo pipefail
           for attempt in 1 2 3 4 5; do
             if python scripts/verify_trading_deployment.py "$DEPLOY_BASE_URL"; then
-              echo 'PUBLICAÇÃO VERIFICADA: a rota pública respondeu com o Trading PRO 5.0 (somente simulação).'
+              echo 'PUBLICAÇÃO VERIFICADA: a rota pública respondeu com o Trading PRO 6.0 (somente simulação).'
               exit 0
             fi
             if [[ "$attempt" != 5 ]]; then sleep 12; fi
