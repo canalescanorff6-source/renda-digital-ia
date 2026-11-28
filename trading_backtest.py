@@ -190,7 +190,7 @@ def _build_metrics(cash, total_fees, total_slippage, realized, samples,
     }
 
 
-def simulate_strategy(bot, bars, start, stop, initial_cash=INITIAL_CASH, budget_fn=order_budget):
+def simulate_strategy(bot, bars, start, stop, initial_cash=INITIAL_CASH, budget_fn=order_budget, signal_fn=None):
     """Execute orders at bar[i].open based ONLY on bars[:i].
 
     Stops/targets are evaluated within the same bar with conservative
@@ -236,7 +236,7 @@ def simulate_strategy(bot, bars, start, stop, initial_cash=INITIAL_CASH, budget_
         if not halted:
             # The 160-hour lookback mirrors the live module's fixed fetch window.
             history = bars[max(0, i - WARMUP_BARS):i]
-            signal, _ = strategy_signal(bot["id"], history)
+            signal, _ = (signal_fn or strategy_signal)(bot["id"], history)
             if position and signal == "SELL":
                 old = position
                 cash, fee, slip = _execute_sell(cash, old["qty"], candle["open"])
