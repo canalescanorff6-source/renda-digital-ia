@@ -156,14 +156,14 @@ def _sample_curve(samples):
 
 
 def _build_metrics(cash, total_fees, total_slippage, realized, samples,
-                   win_trades, halted, completed_trades, stopped_trades):
+                   win_trades, halted, completed_trades, stopped_trades, initial_cash=INITIAL_CASH):
     equity = cash
     gains = sum(x for x in realized if x > 0)
     losses = -sum(x for x in realized if x < 0)
-    peak = INITIAL_CASH
+    peak = initial_cash
     max_dd = 0.0
     hourly_returns = []
-    previous = INITIAL_CASH
+    previous = initial_cash
     for _, point in samples:
         peak = max(peak, point)
         max_dd = max(max_dd, 1 - point / max(peak, 0.01))
@@ -174,7 +174,7 @@ def _build_metrics(cash, total_fees, total_slippage, realized, samples,
               if standard > 1e-12 else None)
     return {
         "ending_equity": round(equity, 4),
-        "return_pct": round((equity / INITIAL_CASH - 1) * 100, 3),
+        "return_pct": round((equity / initial_cash - 1) * 100, 3),
         "max_drawdown_pct": round(max_dd * 100, 3),
         "closed_trades": completed_trades,
         "wins": win_trades,
@@ -190,7 +190,7 @@ def _build_metrics(cash, total_fees, total_slippage, realized, samples,
     }
 
 
-def simulate_strategy(bot, bars, start, stop):
+def simulate_strategy(bot, bars, start, stop, initial_cash=INITIAL_CASH, budget_fn=order_budget):
     """Execute orders at bar[i].open based ONLY on bars[:i].
 
     Stops/targets are evaluated within the same bar with conservative
@@ -199,14 +199,16 @@ def simulate_strategy(bot, bars, start, stop):
     """
     if bot["id"] not in {b["id"] for b in BOTS} or not 160 <= start < stop <= len(bars):
         raise ValueError("Janela de simulação inválida")
-    cash = INITIAL_CASH
+    if not math.isfinite(initial_cash) or initial_cash <= 0:
+        raise ValueError("Capital inicial inválido")
+    cash = initial_cash
     position = None
     fees = slippage = 0.0
     closed = wins = stops = 0
     realized = []
     samples = []
-    peak = INITIAL_CASH
-    day_start = INITIAL_CASH
+    peak = initial_cash
+    day_start = initial_cash
     date_key = None
     halted = False
     for i in range(start, stop):
@@ -214,7 +216,7 @@ def simulate_strategy(bot, bars, start, stop):
         day = _isoday(candle["time"])
         if date_key != day:
             # Previous candle equity prevents ignoring overnight gaps.
-            day_start = samples[-1][1] if samples else INITIAL_CASH
+            day_start = samples[-1][1] if samples else initial_cash
             date_key = day
         open_mark = cash + (position["qty"] * candle["open"] if position else 0)
         if position and (
@@ -248,7 +250,7 @@ def simulate_strategy(bot, bars, start, stop):
             elif position is None and signal == "BUY":
                 equity_at_open = cash
                 distance = stop_distance([bar["close"] for bar in history])
-                budget = order_budget(equity_at_open, cash, 0.0, distance)
+                budget = budget_fn(equity_at_open, cash, 0.0, distance)
                 if budget > 0:
                     cash, qty, fee, slip = _execute_buy(cash, candle["open"], budget)
                     fees += fee
@@ -310,17 +312,17 @@ def simulate_strategy(bot, bars, start, stop):
         wins += int(pnl > 0)
         realized.append(pnl)
         samples[-1] = (last["time"], cash)
-    return _build_metrics(cash, fees, slippage, realized, samples, wins, halted, closed, stops)
+    return _build_metrics(cash, fees, slippage, realized, samples, wins, halted, closed, stops, initial_cash=initial_cash)
 
 
-def buy_and_hold(bars, start, stop):
+def buy_and_hold(bars, start, stop, initial_cash=INITIAL_CASH):
     """Fee/slippage-adjusted benchmark with one buy at open and sell at close."""
     entry, exit_ = bars[start]["open"], bars[stop - 1]["close"]
-    budget = INITIAL_CASH / (1 + FEE_RATE)
-    cash, qty, fee_a, _ = _execute_buy(INITIAL_CASH, entry, budget)
+    budget = initial_cash / (1 + FEE_RATE)
+    cash, qty, fee_a, _ = _execute_buy(initial_cash, entry, budget)
     cash, fee_b, _ = _execute_sell(cash, qty, exit_)
     return {
-        "return_pct": round((cash / INITIAL_CASH - 1) * 100, 3),
+        "return_pct": round((cash / initial_cash - 1) * 100, 3),
         "fees_usdt": round(fee_a + fee_b, 4),
     }
 
