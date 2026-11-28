@@ -6,7 +6,7 @@ from pathlib import Path
 
 from flask import jsonify, session
 
-VERSION = "5.0.0"
+VERSION = "6.0.0"
 DEFAULT_APP_SECRET = "mude-esta-chave-antes-de-colocar-online"
 DEFAULT_ADMIN_PASSWORD = "MudeEssaSenha123!"
 
