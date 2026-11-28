@@ -66,6 +66,18 @@
     </div>
   </div>
   <div class="bt-notice"><strong>RESULTADOS HIPOTÉTICOS, NÃO LUCROS REAIS.</strong> Dados públicos, execução simulada, custos estimados e estratégia fixa. Não reproduz plenamente spread, liquidez, book, latência ou impacto de mercado. A divisão dos períodos não substitui forward testing real.</div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Laboratório de banca pequena</h2>
+    <p>Simulação independente dos robôs. Consulta mínimos atuais de ordem e cotação USDT/BRL. Não altera sua carteira.</p>
+    <div class="bt-actions">
+      <label for="small-capital">Capital fictício (R$)</label>
+      <input type="number" id="small-capital" min="1" max="10000" step="0.01" value="50">
+      <button class="bt-btn" id="small-run">Testar banca pequena</button>
+    </div>
+    <p id="small-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Mínimo USDT</th><th>Limite inicial USDT</th><th>Sinais bloqueados (30%)</th><th>Operações (30%)</th><th>Retorno (30%)</th><th>Saldo R$*</th></tr></thead><tbody id="small-results"></tbody></table></div>
+    <p id="small-limitations">* Conversão pela cotação da consulta, não pela variação histórica do real.</p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -182,6 +194,33 @@
       write('bt-state','Backtest concluído e relatório salvo. Resultados retrospectivos hipotéticos.');
     }catch(e){write('bt-state','Erro: '+e.message+'. Nenhum resultado artificial foi gerado.');}
     finally{button.disabled=false;get('bt-days').disabled=false;}
+  });
+  get('small-run').addEventListener('click',async()=>{
+    const button=get('small-run'), field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;field.disabled=true;
+    get('small-results').replaceChildren();
+    write('small-status','Consultando filtros, câmbio e candles públicos…');
+    try {
+      const response=await fetch('/trading-pro/api/small-capital/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({days:Number(get('bt-days').value),capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha de consulta');
+      const r=data.report;
+      for(const item of r.strategies){
+        const tr=document.createElement('tr');
+        for(const val of [item.name,num(item.minimum_notional_usdt,4),num(item.maximum_initial_order_usdt,4),item.blocked_signals_validation,item.validation.closed_trades,signed(item.validation.return_pct),num(item.validation_ending_brl_fixed_rate)]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('small-results').append(tr);
+      }
+      write('small-status','Capital: R$ '+num(r.capital_brl)+' · '+num(r.initial_usdt,4)+' USDT fictícios · '+r.days+' dias.');
+      write('small-limitations',r.limitations);
+    }catch(e){write('small-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;field.disabled=false;}
   });
   latest();
 })();
