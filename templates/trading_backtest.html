@@ -86,6 +86,14 @@
     <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Retorno médio final</th><th>Benchmark</th><th>Janelas positivas</th><th>Operações</th><th>Drawdown máximo</th><th>Alta / baixa / lateral*</th><th>Decisão</th></tr></thead><tbody id="intel-results"></tbody></table></div>
     <p id="intel-limitations">* Retorno médio por regime nas três janelas finais; ausência de amostra aparece como —.</p>
   </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Strategy Manager PRO</h2>
+    <p>Planejamento compartilhado de banca virtual com evidências históricas e sinal atual. Não executa ordens nem modifica a carteira.</p>
+    <button class="bt-btn" id="manager-run">Calcular alocação virtual</button>
+    <p id="manager-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Ativo</th><th>Regime</th><th>Sinal</th><th>Reserva USDT</th><th>Decisão</th></tr></thead><tbody id="manager-results"></tbody></table></div>
+    <p id="manager-note"></p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -258,6 +266,33 @@
       write('intel-status','Capital R$ '+num(r.capital_brl)+' · '+r.days+' dias · nenhuma ordem real.');
       write('intel-limitations',r.limitations);
     }catch(e){write('intel-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
+  });
+  get('manager-run').addEventListener('click',async()=>{
+    const button=get('manager-run'),field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('manager-results').replaceChildren();write('manager-note','');
+    write('manager-status','Validando histórico, mercado atual e limites de risco…');
+    try{
+      const response=await fetch('/trading-pro/api/strategy-manager/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      const p=data.plan;
+      for(const item of p.decisions){
+        const tr=document.createElement('tr');
+        const status={blocked:'Bloqueado',waiting:'Aguardando',paper_candidate:'Candidato virtual'}[item.status];
+        for(const val of [item.name,item.symbol,item.regime,item.signal,num(item.budget_usdt,4),status+' — '+item.reason]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('manager-results').append(tr);
+      }
+      write('manager-status','Capital R$ '+num(p.capital_brl)+' · reserva '+num(p.reserved_notional_usdt,4)+' USDT · taxas '+num(p.reserved_fees_usdt,4)+' USDT · saldo livre '+num(p.unallocated_cash_usdt,4)+' USDT · 0 ordens.');
+      write('manager-note',p.limitations);
+    }catch(e){write('manager-status','Não concluído: '+e.message);}
     finally{button.disabled=false;}
   });
   latest();
