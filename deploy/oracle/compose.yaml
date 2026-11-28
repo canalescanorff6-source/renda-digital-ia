@@ -1,0 +1,32 @@
+name: renda-trading
+services:
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      APP_RUNTIME_DIR: /data
+      STORAGE_DIR: /data/storage
+      EXPORT_DIR: /data/storage/exports
+      DATABASE_PATH: /data/storage/renda_digital_ia.db
+      PORT: "8080"
+      WEB_CONCURRENCY: "1"
+      GUNICORN_TIMEOUT: "210"
+      TRADING_PRO_SCHEDULER_ENABLED: "0"
+      TRADING_FORWARD_CRON_ENABLED: "0"
+    volumes:
+      - trading_data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8080/trading-pro/ping',timeout=5)); assert r['version']=='6.0.0' and r['execution_mode']=='PAPER_ONLY'"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    command: ["bash", "-ec", "test \"$${#SECRET_KEY}\" -ge 32 && test \"$${#ADMIN_PASSWORD}\" -ge 12 && test \"$$SECRET_KEY\" != 'mude-esta-chave-antes-de-colocar-online' && test \"$$ADMIN_PASSWORD\" != 'MudeEssaSenha123!' && exec ./start.sh"]
+volumes:
+  trading_data:
