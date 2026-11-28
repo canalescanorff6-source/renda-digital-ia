@@ -78,6 +78,14 @@
     <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Mínimo USDT</th><th>Limite inicial USDT</th><th>Sinais bloqueados (30%)</th><th>Operações (30%)</th><th>Retorno (30%)</th><th>Saldo R$*</th></tr></thead><tbody id="small-results"></tbody></table></div>
     <p id="small-limitations">* Conversão pela cotação da consulta, não pela variação histórica do real.</p>
   </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Backtesting Intelligence PRO</h2>
+    <p>60 dias, seis janelas independentes de 10 dias. Usa o capital fictício informado acima. Nenhuma estratégia é ativada automaticamente.</p>
+    <button class="bt-btn" id="intel-run">Executar validação cronológica</button>
+    <p id="intel-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Retorno médio final</th><th>Benchmark</th><th>Janelas positivas</th><th>Operações</th><th>Drawdown máximo</th><th>Alta / baixa / lateral*</th><th>Decisão</th></tr></thead><tbody id="intel-results"></tbody></table></div>
+    <p id="intel-limitations">* Retorno médio por regime nas três janelas finais; ausência de amostra aparece como —.</p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -221,6 +229,36 @@
       write('small-limitations',r.limitations);
     }catch(e){write('small-status','Não concluído: '+e.message);}
     finally{button.disabled=false;field.disabled=false;}
+  });
+  get('intel-run').addEventListener('click',async()=>{
+    const button=get('intel-run'), field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('intel-results').replaceChildren();
+    write('intel-status','Consultando 60 dias de histórico e validando as cinco estratégias…');
+    try{
+      const response=await fetch('/trading-pro/api/intelligence/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      const r=data.report;
+      for(const item of r.strategies){
+        const tr=document.createElement('tr'), v=item.validation;
+        const regimes=['alta','baixa','lateral'].map(k=>{
+          const row=item.by_regime_validation[k];return row?signed(row.mean_return_pct):'—';
+        }).join(' / ');
+        const decision={capital_insuficiente:'Capital insuficiente',sem_evidencia:'Sem evidência suficiente',revisao_paper:'Candidato à revisão em simulação'}[item.gate];
+        for(const val of [item.name,signed(v.mean_return_pct),signed(v.mean_benchmark_pct),v.positive_windows+' / 3',v.closed_trades,num(v.worst_drawdown_pct)+'%',regimes,decision+(item.reasons.length?' — '+item.reasons.join('; '):'')]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('intel-results').append(tr);
+      }
+      write('intel-status','Capital R$ '+num(r.capital_brl)+' · '+r.days+' dias · nenhuma ordem real.');
+      write('intel-limitations',r.limitations);
+    }catch(e){write('intel-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
   });
   latest();
 })();
