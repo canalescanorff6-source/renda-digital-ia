@@ -632,6 +632,9 @@ def register_trading_pro(app, login_required, db_conn):
             return jsonify({"ok": False, "error": "Plano indisponível: dados ou evidência inválidos. Nenhuma ordem executada."}), 409
 
 
+    from trading_forward import register_forward_routes
+    register_forward_routes(app, login_required, protected_write, db_conn)
+
     from trading_scheduler import register_automation_routes
     register_automation_routes(app, login_required, protected_write, db_conn)
     from trading_observability import register_monitor_routes
