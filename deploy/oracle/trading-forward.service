@@ -1,0 +1,11 @@
+[Unit]
+Description=Trading PRO simulated forward cycle
+Requires=docker.service
+After=docker.service
+ConditionPathExists=/opt/renda-digital-ia/deploy/oracle/.env
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/renda-digital-ia/deploy/oracle
+ExecStart=/usr/bin/flock -n /run/renda-trading-forward.lock /usr/bin/docker compose exec -T web python -m flask --app app trading-forward-tick --limit 1
+TimeoutStartSec=300

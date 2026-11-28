@@ -5,7 +5,8 @@ on:
     branches: [feature/trading-pro-paper-v1, feature/trading-pro-historical-validation-v2, feature/trading-pro-scheduled-paper-v3, feature/trading-pro-observability-v4, feature/trading-pro-operational-verification-v5]
   pull_request:
     paths:
-      - "trading_pro.py"
+      - "trading_*.py"
+      - "tests/test_trading*.py"
       - "trading_backtest.py"
       - "trading_scheduler.py"
       - "trading_observability.py"
@@ -54,6 +55,7 @@ jobs:
         run: |
           python - <<'PY'
           import app
+          from scripts.verify_trading_deployment import REQUIRED_VERSION
           assert "trading_pro_page" in app.app.view_functions
           assert "trading_backtest_page" in app.app.view_functions
           assert "tp_auto_status" in app.app.view_functions
@@ -72,11 +74,16 @@ jobs:
               backtest_page = client.get("/trading-pro/backtest")
               assert backtest_page.status_code == 200
               assert b"Backtesting" in backtest_page.data
+              assert b"Autonomous Paper Trading PRO" in backtest_page.data
+              assert b"Adaptive Strategy Engine PRO" in backtest_page.data
+              forward = client.get("/trading-pro/api/forward/status")
+              assert forward.status_code == 200
+              assert forward.json["state"]["exists"] is False
               monitor_page = client.get("/trading-pro/monitor")
               assert monitor_page.status_code == 200
               deploy_version = client.get("/trading-pro/ping")
               assert deploy_version.status_code == 200
-              assert deploy_version.json["version"] == "5.0.0"
+              assert deploy_version.json["version"] == REQUIRED_VERSION
               assert deploy_version.json["execution_mode"] == "PAPER_ONLY"
               deployment = client.get("/trading-pro/api/deployment")
               assert deployment.status_code == 200

@@ -66,6 +66,58 @@
     </div>
   </div>
   <div class="bt-notice"><strong>RESULTADOS HIPOTÉTICOS, NÃO LUCROS REAIS.</strong> Dados públicos, execução simulada, custos estimados e estratégia fixa. Não reproduz plenamente spread, liquidez, book, latência ou impacto de mercado. A divisão dos períodos não substitui forward testing real.</div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Laboratório de banca pequena</h2>
+    <p>Simulação independente dos robôs. Consulta mínimos atuais de ordem e cotação USDT/BRL. Não altera sua carteira.</p>
+    <div class="bt-actions">
+      <label for="small-capital">Capital fictício (R$)</label>
+      <input type="number" id="small-capital" min="1" max="10000" step="0.01" value="50">
+      <button class="bt-btn" id="small-run">Testar banca pequena</button>
+    </div>
+    <p id="small-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Mínimo USDT</th><th>Limite inicial USDT</th><th>Sinais bloqueados (30%)</th><th>Operações (30%)</th><th>Retorno (30%)</th><th>Saldo R$*</th></tr></thead><tbody id="small-results"></tbody></table></div>
+    <p id="small-limitations">* Conversão pela cotação da consulta, não pela variação histórica do real.</p>
+  </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Backtesting Intelligence PRO</h2>
+    <p>60 dias, seis janelas independentes de 10 dias. Usa o capital fictício informado acima. Nenhuma estratégia é ativada automaticamente.</p>
+    <button class="bt-btn" id="intel-run">Executar validação cronológica</button>
+    <p id="intel-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Retorno médio final</th><th>Benchmark</th><th>Janelas positivas</th><th>Operações</th><th>Drawdown máximo</th><th>Alta / baixa / lateral*</th><th>Decisão</th></tr></thead><tbody id="intel-results"></tbody></table></div>
+    <p id="intel-limitations">* Retorno médio por regime nas três janelas finais; ausência de amostra aparece como —.</p>
+  </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Strategy Manager PRO</h2>
+    <p>Planejamento compartilhado de banca virtual com evidências históricas e sinal atual. Não executa ordens nem modifica a carteira.</p>
+    <button class="bt-btn" id="manager-run">Calcular alocação virtual</button>
+    <p id="manager-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Ativo</th><th>Regime</th><th>Sinal</th><th>Reserva USDT</th><th>Decisão</th></tr></thead><tbody id="manager-results"></tbody></table></div>
+    <p id="manager-note"></p>
+  </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Autonomous Paper Trading PRO</h2>
+    <p>Carteira virtual persistente e independente. O capital é definido apenas na criação. Pausar congela a simulação, inclusive stops. Cotações e stops são amostrados nos ciclos, não continuamente.</p>
+    <div class="bt-actions">
+      <button class="bt-btn" id="fw-start">Criar carteira virtual</button>
+      <button class="bt-btn" id="fw-enable">Habilitar ciclos</button>
+      <button class="bt-btn" id="fw-pause">Pausar</button>
+      <button class="bt-btn" id="fw-cycle">Executar ciclo agora</button>
+      <button class="bt-btn" id="fw-refresh">Atualizar painel</button>
+    </div>
+    <p id="fw-status" role="status" aria-live="polite"></p>
+    <p id="fw-summary"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Ativo</th><th>Operação</th><th>Preço</th><th>Taxa</th><th>Resultado USDT</th><th>Motivo</th></tr></thead><tbody id="fw-trades"></tbody></table></div>
+    <p>Modo fictício; conversão BRL pela última taxa disponível. A habilitação não comprova que o agendador externo esteja executando.</p>
+  </div>
+  <div class="bt-card" style="margin:14px 0">
+    <h2>Adaptive Strategy Engine PRO</h2>
+    <p>Monitoramento das últimas 20 saídas virtuais por robô. Bloqueios persistentes impedem novas entradas, sem impedir saídas. Variantes históricas não são ativadas automaticamente.</p>
+    <div class="bt-actions"><button class="bt-btn" id="adaptive-refresh">Consultar desempenho</button><button class="bt-btn" id="adaptive-research">Testar filtros históricos</button></div>
+    <p id="adaptive-status" role="status" aria-live="polite"></p>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Saídas</th><th>P&amp;L USDT</th><th>Fator lucro</th><th>Perdas seguidas</th><th>Situação</th></tr></thead><tbody id="adaptive-monitor"></tbody></table></div>
+    <div class="bt-tablewrap"><table class="bt-table"><thead><tr><th>Robô</th><th>Variante escolhida na primeira janela</th><th>Retorno final</th><th>Baseline final</th><th>Candidato à revisão?</th></tr></thead><tbody id="adaptive-results"></tbody></table></div>
+    <p id="adaptive-note"></p>
+  </div>
   <div id="bt-results" hidden>
     <div class="bt-summary">
       <div class="bt-kpi"><span>Melhor retorno no período final</span><strong id="bt-best">—</strong><small id="bt-best-note">—</small></div>
@@ -183,6 +235,166 @@
     }catch(e){write('bt-state','Erro: '+e.message+'. Nenhum resultado artificial foi gerado.');}
     finally{button.disabled=false;get('bt-days').disabled=false;}
   });
+  get('small-run').addEventListener('click',async()=>{
+    const button=get('small-run'), field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;field.disabled=true;
+    get('small-results').replaceChildren();
+    write('small-status','Consultando filtros, câmbio e candles públicos…');
+    try {
+      const response=await fetch('/trading-pro/api/small-capital/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({days:Number(get('bt-days').value),capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha de consulta');
+      const r=data.report;
+      for(const item of r.strategies){
+        const tr=document.createElement('tr');
+        for(const val of [item.name,num(item.minimum_notional_usdt,4),num(item.maximum_initial_order_usdt,4),item.blocked_signals_validation,item.validation.closed_trades,signed(item.validation.return_pct),num(item.validation_ending_brl_fixed_rate)]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('small-results').append(tr);
+      }
+      write('small-status','Capital: R$ '+num(r.capital_brl)+' · '+num(r.initial_usdt,4)+' USDT fictícios · '+r.days+' dias.');
+      write('small-limitations',r.limitations);
+    }catch(e){write('small-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;field.disabled=false;}
+  });
+  get('intel-run').addEventListener('click',async()=>{
+    const button=get('intel-run'), field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('intel-results').replaceChildren();
+    write('intel-status','Consultando 60 dias de histórico e validando as cinco estratégias…');
+    try{
+      const response=await fetch('/trading-pro/api/intelligence/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      const r=data.report;
+      for(const item of r.strategies){
+        const tr=document.createElement('tr'), v=item.validation;
+        const regimes=['alta','baixa','lateral'].map(k=>{
+          const row=item.by_regime_validation[k];return row?signed(row.mean_return_pct):'—';
+        }).join(' / ');
+        const decision={capital_insuficiente:'Capital insuficiente',sem_evidencia:'Sem evidência suficiente',revisao_paper:'Candidato à revisão em simulação'}[item.gate];
+        for(const val of [item.name,signed(v.mean_return_pct),signed(v.mean_benchmark_pct),v.positive_windows+' / 3',v.closed_trades,num(v.worst_drawdown_pct)+'%',regimes,decision+(item.reasons.length?' — '+item.reasons.join('; '):'')]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('intel-results').append(tr);
+      }
+      write('intel-status','Capital R$ '+num(r.capital_brl)+' · '+r.days+' dias · nenhuma ordem real.');
+      write('intel-limitations',r.limitations);
+    }catch(e){write('intel-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
+  });
+  get('manager-run').addEventListener('click',async()=>{
+    const button=get('manager-run'),field=get('small-capital');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('manager-results').replaceChildren();write('manager-note','');
+    write('manager-status','Validando histórico, mercado atual e limites de risco…');
+    try{
+      const response=await fetch('/trading-pro/api/strategy-manager/run',{
+        method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},
+        body:JSON.stringify({capital_brl:Number(field.value)})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      const p=data.plan;
+      for(const item of p.decisions){
+        const tr=document.createElement('tr');
+        const status={blocked:'Bloqueado',waiting:'Aguardando',paper_candidate:'Candidato virtual'}[item.status];
+        for(const val of [item.name,item.symbol,item.regime,item.signal,num(item.budget_usdt,4),status+' — '+item.reason]){
+          const td=document.createElement('td');td.textContent=String(val);tr.append(td);
+        }
+        get('manager-results').append(tr);
+      }
+      write('manager-status','Capital R$ '+num(p.capital_brl)+' · reserva '+num(p.reserved_notional_usdt,4)+' USDT · taxas '+num(p.reserved_fees_usdt,4)+' USDT · saldo livre '+num(p.unallocated_cash_usdt,4)+' USDT · 0 ordens.');
+      write('manager-note',p.limitations);
+    }catch(e){write('manager-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
+  });
+  function renderForward(s){
+    const w=s.wallet;
+    get('fw-start').disabled=s.exists;
+    get('fw-enable').disabled=!s.exists||!!w.enabled||!!w.halted;
+    get('fw-pause').disabled=!s.exists||!w.enabled;
+    get('fw-cycle').disabled=!s.exists||!w.enabled||!!w.halted;
+    get('fw-trades').replaceChildren();
+    if(!s.exists){write('fw-summary','Nenhuma carteira virtual criada.');return;}
+    write('fw-summary','Capital inicial R$ '+num(w.initial_brl)+' · patrimônio '+num(s.equity_usdt,4)+' USDT · referência R$ '+num(s.equity_brl_reference)+' · P&L '+num(s.pnl_usdt,4)+' USDT · posições '+s.positions.length+' · '+(w.halted?'Bloqueado por risco':w.enabled?'Ciclos habilitados':'Pausado')+' · último ciclo '+(w.last_run||'não executado'));
+    for(const t of s.trades){
+      const tr=document.createElement('tr');
+      for(const value of [t.symbol,t.side,num(t.price,6),num(t.fee,6),num(t.pnl,6),t.reason]){
+        const td=document.createElement('td');td.textContent=String(value);tr.append(td);
+      }
+      get('fw-trades').append(tr);
+    }
+  }
+  let fwBusy=false;
+  async function forward(action,payload){
+    if(fwBusy)return;
+    fwBusy=true;
+    write('fw-status','Consultando carteira virtual…');
+    try{
+      const config=payload===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},body:JSON.stringify(payload)};
+      const response=await fetch('/trading-pro/api/forward/'+action,{credentials:'same-origin',cache:'no-store',...config});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Falha na consulta');
+      renderForward(data.state);
+      write('fw-status',data.result||'Carteira consultada.');
+    }catch(e){write('fw-status','Não concluído: '+e.message);}
+    finally{fwBusy=false;}
+  }
+  get('fw-start').addEventListener('click',()=>{const field=get('small-capital');if(field.reportValidity())forward('start',{capital_brl:Number(field.value)});});
+  get('fw-enable').addEventListener('click',()=>forward('settings',{enabled:true}));
+  get('fw-pause').addEventListener('click',()=>forward('settings',{enabled:false}));
+  get('fw-cycle').addEventListener('click',()=>forward('cycle',{}));
+  get('fw-refresh').addEventListener('click',()=>forward('status'));
+  forward('status');
+  function adaptiveRow(target,values){
+    const tr=document.createElement('tr');
+    for(const value of values){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}
+    get(target).append(tr);
+  }
+  async function adaptiveRefresh(){
+    try{
+      const response=await fetch('/trading-pro/api/adaptive/status',{credentials:'same-origin',cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error('Consulta indisponível');
+      get('adaptive-monitor').replaceChildren();
+      for(const r of data.report.strategies){
+        const label=r.latched_block?'Bloqueio persistente: '+r.latched_block.reason:r.status==='blocked'?'Bloqueio no próximo ciclo: '+r.reasons.join('; '):r.status==='insufficient_sample'?'Amostra insuficiente':'Monitoramento';
+        adaptiveRow('adaptive-monitor',[r.name,r.closed_trades,num(r.pnl_usdt,6),r.profit_factor===null?'—':num(r.profit_factor),r.loss_streak,label]);
+      }
+      write('adaptive-status','Desempenho consultado.');
+    }catch(e){write('adaptive-status','Não concluído: '+e.message);}
+  }
+  get('adaptive-refresh').addEventListener('click',adaptiveRefresh);
+  get('adaptive-research').addEventListener('click',async()=>{
+    const field=get('small-capital'),button=get('adaptive-research');
+    if(!field.reportValidity())return;
+    button.disabled=true;get('adaptive-results').replaceChildren();write('adaptive-note','');
+    write('adaptive-status','Comparando filtros nos períodos cronológicos…');
+    try{
+      const response=await fetch('/trading-pro/api/adaptive/research',{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Trading-CSRF':root.dataset.csrf},body:JSON.stringify({capital_brl:Number(field.value)})});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw Error(data.error||'Pesquisa indisponível');
+      for(const r of data.report.strategies){
+        adaptiveRow('adaptive-results',[r.name,r.selected_from_first_window||'Nenhuma',r.validation?signed(r.validation.return_pct):'—',signed(r.baseline_validation.return_pct),r.review_candidate?'Sim, apenas pesquisa':'Não']);
+      }
+      write('adaptive-status','Pesquisa concluída; nenhuma mudança ativada.');
+      write('adaptive-note',data.report.limitations);
+    }catch(e){write('adaptive-status','Não concluído: '+e.message);}
+    finally{button.disabled=false;}
+  });
+  adaptiveRefresh();
   latest();
 })();
 </script>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Trading PRO simulated cycle hourly
+
+[Timer]
+OnCalendar=*-*-* *:20:00 UTC
+Persistent=true
+Unit=trading-forward.service
+
+[Install]
+WantedBy=timers.target

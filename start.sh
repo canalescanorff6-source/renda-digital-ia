@@ -8,6 +8,25 @@ TIMEOUT_TO_USE="${GUNICORN_TIMEOUT:-180}"
 
 # Diretórios de runtime. Em hospedagens com container, /tmp evita erro de permissão.
 # Para dados permanentes, configure DATABASE_PATH/APP_RUNTIME_DIR apontando para um volume persistente do RunSite.
+# Railway: fail closed before creating a fresh ephemeral database or using default secrets.
+if [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ]; then
+  VOLUME_DIR="${RAILWAY_VOLUME_MOUNT_PATH:-}"
+  if [ -z "$VOLUME_DIR" ] || [ ! -d "$VOLUME_DIR" ] || [ ! -w "$VOLUME_DIR" ]; then
+    echo '[start] Railway: volume persistente gravável obrigatório.' >&2
+    exit 1
+  fi
+  SECRET_KEY="${SECRET_KEY:-}"
+  ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+  if [ "${#SECRET_KEY}" -lt 32 ] || [ "$SECRET_KEY" = "mude-esta-chave-antes-de-colocar-online" ] || [ "${#ADMIN_PASSWORD}" -lt 12 ] || [ "$ADMIN_PASSWORD" = "MudeEssaSenha123!" ]; then
+    echo '[start] Railway: configure segredos exclusivos antes de publicar.' >&2
+    exit 1
+  fi
+  export APP_RUNTIME_DIR="$VOLUME_DIR"
+  export STORAGE_DIR="$VOLUME_DIR/storage"
+  export EXPORT_DIR="$STORAGE_DIR/exports"
+  export DATABASE_PATH="$STORAGE_DIR/renda_digital_ia.db"
+fi
+
 export APP_RUNTIME_DIR="${APP_RUNTIME_DIR:-/tmp/renda_digital_ia}"
 export STORAGE_DIR="${STORAGE_DIR:-$APP_RUNTIME_DIR/storage}"
 export EXPORT_DIR="${EXPORT_DIR:-$STORAGE_DIR/exports}"

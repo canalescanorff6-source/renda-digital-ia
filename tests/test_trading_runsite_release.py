@@ -33,7 +33,7 @@ class ControlledRunsiteDeploymentTests(unittest.TestCase):
         self.assertIn('runsite" service status "$DEPLOY_SERVICE"', self.yaml)
         self.assertIn('runsite" deploy "$DEPLOY_SERVICE"', self.yaml)
         self.assertIn('python scripts/verify_trading_deployment.py "$DEPLOY_BASE_URL"', self.yaml)
-        self.assertIn("Trading PRO 5.0 (somente simulação)", self.yaml)
+        self.assertIn("Trading PRO 6.0 (somente simulação)", self.yaml)
 
     def test_does_not_modify_runtime_secrets_or_insert_login(self):
         self.assertNotIn("runsite env set", self.yaml)

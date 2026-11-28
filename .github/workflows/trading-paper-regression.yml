@@ -1,0 +1,23 @@
+name: Trading paper regression
+on:
+  pull_request:
+    paths:
+      - 'trading_*.py'
+      - 'tests/**'
+      - 'templates/trading_backtest.html'
+      - '.github/workflows/trading-paper-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install Flask==3.0.3 requests==2.32.3
+      - run: python -m compileall -q trading_pro.py trading_backtest.py trading_scheduler.py trading_observability.py trading_deployment.py trading_small_capital.py trading_intelligence.py trading_strategy_manager.py trading_forward.py trading_adaptive.py tests
+      - run: python -m unittest discover -s tests -p 'test_trading*.py' -v

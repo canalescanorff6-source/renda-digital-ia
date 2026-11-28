@@ -1,0 +1,32 @@
+name: Trading PRO — forward paper scheduler
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: trading-forward-paper-cron
+  cancel-in-progress: false
+jobs:
+  forward:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FORWARD_URL: ${{ secrets.TRADING_FORWARD_CRON_URL }}
+      FORWARD_SECRET: ${{ secrets.TRADING_FORWARD_CRON_SECRET }}
+    steps:
+      - name: Trigger opt-in paper wallet only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$FORWARD_URL" || -z "$FORWARD_SECRET" ]]; then
+            echo 'SKIPPED: forward scheduler is not configured'
+            exit 0
+          fi
+          if [[ ${#FORWARD_SECRET} -lt 32 || ! "$FORWARD_URL" =~ ^https://[A-Za-z0-9.-]+/internal/trading-pro/forward-cron$ ]]; then
+            echo 'Invalid scheduler configuration'
+            exit 1
+          fi
+          response="$(curl --fail --silent --show-error --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 210 --request POST --header "Authorization: Bearer $FORWARD_SECRET" --header 'Accept: application/json' "$FORWARD_URL")"
+          printf '%s' "$response" | python -c 'import json,sys; r=json.load(sys.stdin); assert r.get("ok") is True and r.get("execution_mode")=="PAPER_ONLY"; print(json.dumps(r))'
