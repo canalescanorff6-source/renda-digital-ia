@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-REQUIRED_VERSION = "5.0.0"
+REQUIRED_VERSION = "6.0.0"
 
 
 def check_base_url(raw):
@@ -55,7 +55,7 @@ def verify_deployed_version(base, opener=urlopen):
     if (result.get("version") != REQUIRED_VERSION
             or result.get("execution_mode") != "PAPER_ONLY"
             or result.get("ok") is not True):
-        raise ValueError("Versão publicada não corresponde ao Trading PRO 5.0")
+        raise ValueError("Versão publicada não corresponde ao Trading PRO 6.0")
     return {"verified_deployment_version": REQUIRED_VERSION,
             "execution_mode": "PAPER_ONLY", "endpoint": endpoint}
 
