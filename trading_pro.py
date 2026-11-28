@@ -123,6 +123,44 @@ def order_budget(equity, cash, total_exposure, stop_pct):
     return round(max(0.0, allowed), 6) if allowed >= 20 else 0.0
 
 
+HOUR_MS = 3_600_000
+
+
+def validate_market_snapshot(markets, now_ms=None):
+    """Fail closed on stale, incomplete or inconsistent hourly market data.
+
+    Ticker prices are public API observations, not timestamped executions.
+    """
+    if now_ms is None:
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    expected_symbols = {bot["symbol"] for bot in BOTS}
+    if set(markets) != expected_symbols:
+        raise ValueError("Mercados incompletos")
+    expected_last = (now_ms // HOUR_MS - 1) * HOUR_MS
+    for symbol in sorted(expected_symbols):
+        data = markets[symbol]
+        bars = data["bars"]
+        if len(bars) < 100:
+            raise ValueError("Histórico insuficiente: " + symbol)
+        if data["last_candle"] != expected_last or bars[-1]["time"] != expected_last:
+            raise ValueError("Último candle fechado desatualizado: " + symbol)
+        price = data["price"]
+        if not math.isfinite(price) or price <= 0:
+            raise ValueError("Cotação inválida: " + symbol)
+        previous = None
+        for bar in bars:
+            stamp = bar["time"]
+            if stamp % HOUR_MS or (previous is not None and stamp - previous != HOUR_MS):
+                raise ValueError("Candles duplicados, fora de ordem ou com lacunas: " + symbol)
+            previous = stamp
+            o, h, l, c = (bar[key] for key in ("open", "high", "low", "close"))
+            if not all(math.isfinite(value) and value > 0 for value in (o, h, l, c)):
+                raise ValueError("OHLC inválido: " + symbol)
+            if l > min(o, c) or h < max(o, c) or l > h:
+                raise ValueError("OHLC inconsistente: " + symbol)
+    return expected_last
+
+
 def fetch_markets(http_get=None):
     """Fetch public SPOT data only. Never fake market data on API failure."""
     getter = http_get or requests.get
@@ -157,6 +195,7 @@ def fetch_markets(http_get=None):
         if not math.isfinite(price) or price <= 0:
             raise ValueError("Cotação inválida para " + symbol)
         result[symbol] = {"bars": bars, "price": price, "last_candle": bars[-1]["time"]}
+    validate_market_snapshot(result)
     return result
 
 
