@@ -326,6 +326,28 @@ def register_forward_routes(app,login_required,protected_write,db_conn):
             app.logger.exception("Adaptive research failed")
             return jsonify({"ok":False,"error":"Pesquisa não concluída; nenhum ajuste ativado."}),409
 
+    @app.route("/internal/trading-pro/forward-cron",methods=["POST"])
+    def tp_forward_cron():
+        import os
+        import hmac
+        from trading_scheduler import acquire_lease, release_lease
+        secret=os.getenv("TRADING_FORWARD_CRON_SECRET","")
+        if os.getenv("TRADING_FORWARD_CRON_ENABLED","")!="1" or len(secret)<32:
+            return jsonify({"ok":False,"error":"Agendador forward desabilitado"}),404
+        if not hmac.compare_digest(request.headers.get("Authorization",""),"Bearer "+secret):
+            return jsonify({"ok":False,"error":"Não autorizado"}),401
+        token=acquire_lease(db_conn)
+        if not token:
+            return jsonify({"ok":True,"status":"busy","execution_mode":"PAPER_ONLY"}),200
+        try:
+            result=run_forward_batch(db_conn,limit=1)
+            return jsonify({"ok":not result["errors"],"execution_mode":"PAPER_ONLY","job":result}),503 if result["errors"] else 200
+        except Exception:
+            app.logger.exception("Forward scheduler failed")
+            return jsonify({"ok":False,"error":"Falha no ciclo simulado"}),503
+        finally:
+            release_lease(db_conn,token)
+
     @app.cli.command("trading-forward-tick")
     @click.option("--limit",default=3,type=click.IntRange(1,10))
     def tp_forward_tick(limit):
