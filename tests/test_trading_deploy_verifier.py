@@ -40,7 +40,7 @@ class DeployVerifierTests(unittest.TestCase):
     def test_old_version_is_not_declared_deployed(self):
         def fake(request, timeout):
             return Response(request.full_url, body={
-                "ok": True, "version": "4.0.0",
+                "ok": True, "version": "5.0.0",
                 "execution_mode": "PAPER_ONLY",
             })
         with self.assertRaisesRegex(ValueError, "não corresponde"):
